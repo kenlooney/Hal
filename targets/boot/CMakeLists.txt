@@ -3,5 +3,7 @@ set(CMAKE_CXX_LINK_EXECUTABLE "\"${PE}\" <LINK_FLAGS> /out:<TARGET> <OBJECTS> <L
 
 file(GLOB_RECURSE BOOT_SOURCES CONFIGURE_DEPENDS src/*.cpp)
 add_executable(boot ${BOOT_SOURCES})
+target_include_directories(boot PRIVATE include)
+target_link_libraries(boot PRIVATE efi_halfs efi_memory)
 target_link_options(boot PRIVATE /entry:efi_main /subsystem:efi_application /nodefaultlib)
 set_target_properties(boot PROPERTIES OUTPUT_NAME BOOTX64.EFI)
