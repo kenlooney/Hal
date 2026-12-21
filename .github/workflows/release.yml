@@ -1,0 +1,35 @@
+name: Publish Hal
+on:
+  push:
+    branches: [dev, main]
+permissions:
+  contents: write
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y clang llvm lld nasm ninja-build gdisk dosfstools mtools ovmf qemu-system-x86
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          channel=stable
+          limit=4
+          if [[ $GITHUB_REF_NAME == dev ]]; then channel=dev; limit=10; fi
+          cmake -S . -B build -G Ninja -DCHANNEL="$channel"
+          bash build.sh test
+          (cd build && cpack)
+          zip=(build/hal-*.zip)
+          tag=$(basename "${zip[0]}" .zip)
+          flags=()
+          if [[ $channel == dev ]]; then flags+=(--prerelease); fi
+          gh release create "$tag" "${zip[0]}" --target "$GITHUB_SHA" --generate-notes "${flags[@]}"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --slurp |
+            jq -r --arg c "$channel" --argjson keep "$limit" '
+              add | map(select(.draft == false) |
+              select(.tag_name | test(if $c == "dev" then "^hal-dev-v[0-9]+\\.[0-9]+\\.[0-9]+$" else "^hal-v[0-9]+\\.[0-9]+\\.[0-9]+$" end))) |
+              sort_by(.published_at) | reverse | .[$keep:][] | .tag_name' |
+            while read -r tag; do gh release delete "$tag" --yes; done

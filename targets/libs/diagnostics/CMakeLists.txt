@@ -1,0 +1,5 @@
+add_library(diagnostics STATIC)
+elf_target(diagnostics)
+target_include_directories(diagnostics PUBLIC include)
+target_link_libraries(diagnostics PUBLIC output)
+target_sources(diagnostics PRIVATE src/trace.cpp)

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(hal VERSION 0.1.0 LANGUAGES NONE)
+project(hal VERSION 0.1.1 LANGUAGES NONE)
 find_program(CMAKE_CXX_COMPILER clang++ REQUIRED)
 find_program(PE lld-link REQUIRED)
 set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
@@ -24,6 +24,20 @@ add_custom_command(OUTPUT disk.img BYPRODUCTS esp.img
     COMMAND bash "${CMAKE_SOURCE_DIR}/tools/image.sh" "$<TARGET_FILE:halfs_tool>"
     DEPENDS boot kernel halfs_tool tools/image.sh VERBATIM)
 add_custom_target(image ALL DEPENDS disk.img)
+
+set(CHANNEL stable CACHE STRING "stable or dev")
+set(stem "hal-v${PROJECT_VERSION}")
+if(CHANNEL STREQUAL "dev")
+    set(stem "hal-dev-v${PROJECT_VERSION}")
+elseif(NOT CHANNEL STREQUAL "stable")
+    message(FATAL_ERROR "Unknown channel")
+endif()
+install(FILES "${CMAKE_BINARY_DIR}/disk.img" DESTINATION . RENAME "${stem}.img")
+set(CPACK_GENERATOR ZIP)
+set(CPACK_INCLUDE_TOPLEVEL_DIRECTORY OFF)
+set(CPACK_PACKAGE_FILE_NAME "${stem}")
+include(CPack)
+
 
 
 

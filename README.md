@@ -19,8 +19,17 @@ When Hal boots, it:
 5. Gets the framebuffer, captures the UEFI memory map and exits boot services.
 6. Jumps to the kernel with a `Boot` information structure.
 
-The kernel then writes `K` to QEMU's debug console (port `0xE9`), paints the
-top-left framebuffer pixel white and halts.
+The kernel now prints the following to both the framebuffer in the QEMU window
+and QEMU's debug console (port `0xE9`), then returns to the assembly halt loop:
+
+```text
+HAL X64
+READY 1
+```
+
+This is the completed volume 1 milestone: a separately loaded kernel with basic
+on-screen text, debug output, automated boot tests and source-level debugging.
+There is not yet an interactive shell.
 
 ## Repository layout
 
@@ -32,9 +41,19 @@ top-left framebuffer pixel white and halts.
 | [targets/libs/libc/](targets/libs/libc) | Minimal freestanding C library |
 | [targets/libs/elf/](targets/libs/elf) | ELF64 loader used by the bootloader |
 | [targets/libs/halfs/](targets/libs/halfs) | Read-only halfs driver used by the bootloader |
+| [targets/libs/abi/](targets/libs/abi) | Minimal kernel C++ ABI support for pure virtual calls |
+| [targets/libs/output/](targets/libs/output) | Shared character/line output interface and paired output |
+| [targets/libs/diagnostics/](targets/libs/diagnostics) | QEMU debug-console writer |
+| [targets/libs/display/](targets/libs/display) | Framebuffer text console |
 | [tools/halfs/](tools/halfs) | Host tool for creating and inspecting halfs volumes |
+| [tools/test-disk/](tools/test-disk) | Host integration tests for booting valid and damaged disk images |
+| [build.sh](build.sh) | Configure, build, run, smoke-test and debug helper |
 | [tools/image.sh](tools/image.sh) | Builds the bootable disk image |
 | [tools/run.sh](tools/run.sh) | Boots the disk image in QEMU |
+| [tools/test.sh](tools/test.sh) | Headless boot smoke test |
+| [tools/debug.sh](tools/debug.sh) | Starts and stops the VS Code debug QEMU instance |
+| [.vscode/](.vscode) | IntelliSense, debugger and task configurations |
+| [.github/workflows/release.yml](.github/workflows/release.yml) | Build, smoke-test, package and publish workflow |
 
 ## Disk image
 
@@ -126,6 +145,30 @@ The bootloader passes this structure from
 | `bytes` | Size of the memory map in bytes |
 | `step` | Size of one memory map descriptor |
 
+## Text and diagnostic output
+
+The kernel uses a small output layer shared by two writers:
+
+- [Writer](targets/libs/output/include/output/writer.hpp) defines character output
+  with `put()` and newline-terminated strings with `line()`.
+- [Trace](targets/libs/diagnostics/src/trace.cpp) sends characters to port `0xE9`.
+- [Console](targets/libs/display/src/console.cpp) draws text directly into the
+  framebuffer supplied by the bootloader.
+- [Pair](targets/libs/output/include/output/pair.hpp) sends each character to
+  both writers, so the current startup messages appear on screen and in the
+  debug trace.
+
+The console uses a built-in 3-by-5 bitmap font scaled four times in 16-by-24-pixel
+cells. It supports letters and digits, converts lowercase letters to uppercase,
+and renders other characters as blank cells. Text is white on a dark background.
+Newlines and line wrapping move the cursor; reaching the bottom wraps back to
+the top rather than scrolling. This is basic text output, not a full terminal
+or GUI.
+
+The [ABI library](targets/libs/abi/src/trap.cpp) provides `__cxa_pure_virtual`,
+which disables interrupts and halts if an invalid pure virtual call occurs.
+It is not a full C++ runtime.
+
 ## ELF loader
 
 The [ELF loader](targets/libs/elf/src/loader.cpp) accepts only:
@@ -200,8 +243,19 @@ The freestanding libc provides `memset` and `memcpy`. CMake builds it twice:
 - mtools
 - QEMU for x86-64
 - OVMF 4M firmware in `/usr/share/OVMF/`
+- GDB at `/usr/bin/gdb` and the Microsoft C/C++ extension for VS Code debugging
+- CPack (included with CMake) for ZIP packaging
 
 ### Build
+
+From the repository root:
+
+```bash
+bash build.sh build
+```
+
+This configures a Debug build and builds all default targets. The equivalent
+commands are:
 
 ```bash
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
@@ -215,25 +269,109 @@ Build outputs:
 | `build/BOOTX64.EFI` | UEFI bootloader |
 | `build/kernel.elf` | Kernel |
 | `build/halfs` | Host filesystem tool |
+| `build/test-disk` | Disk/boot integration test executable |
 | `build/esp.img` | Temporary FAT32 ESP image |
 | `build/disk.img` | Bootable GPT disk image |
 
 ### Run
 
 ```bash
-tools/run.sh
+bash build.sh
 ```
 
-This boots `disk.img` as a USB storage device on an xHCI controller in QEMU with
-256 MiB RAM.
+With no argument, the helper builds and starts QEMU. To run an already-built
+image without rebuilding, use `bash tools/run.sh`. It boots `disk.img` as a USB
+storage device on an xHCI controller in QEMU with 256 MiB RAM.
 
-- Port `0xE9` output appears in the terminal, not in the QEMU window.
+- The kernel writes its startup text to both the QEMU window and port `0xE9`;
+  the port output normally appears in the terminal.
+- Set `TRACE=file:trace.log` to redirect the debug console to `build/trace.log`.
+  This does not disable framebuffer output.
 - The disk uses `snapshot=on`, so writes during a run are discarded.
 - Extra arguments are passed to QEMU, for example:
 
   ```bash
-  tools/run.sh -display none
+  bash tools/run.sh -display none
   ```
+
+### Automated tests
+
+Run commands from the repository root.
+
+```bash
+bash build.sh test
+```
+
+This builds the project, boots headless QEMU, and waits up to about 45 seconds
+for an exact `READY 1` line in `build/debug.log`. It reports failure if that
+marker never appears and stops its QEMU process when finished.
+
+For the disk/boot integration tests:
+
+```bash
+bash build.sh build
+build/test-disk
+```
+
+The tests work on temporary copies of the image and check:
+
+- a byte-for-byte kernel extraction round trip and that the full kernel file
+  is not embedded in `BOOTX64.EFI`;
+- successful boot with the normal image;
+- a missing kernel file;
+- a kernel with a bad CRC;
+- an invalid ELF entry point;
+- an out-of-bounds filesystem extent;
+- successful boot when another file precedes `kernel.elf` in the directory;
+- rejection of a wrong partition type on the boot disk even when another
+  attached disk contains a valid Hal partition.
+
+Expected failures are matched against the bootloader's debug-console messages.
+The disk tests are run separately; `bash build.sh test` runs only the smoke test.
+
+### Debug the kernel in VS Code
+
+Install the Microsoft C/C++ extension and GDB (`/usr/bin/gdb`). Set a breakpoint
+on an executable kernel source line, select **Hal | Debug kernel** in Run and
+Debug, and press F5.
+
+The **Hal start** task builds the image and starts headless QEMU, paused until
+GDB connects to `127.0.0.1:1234`. It stops any previous debug QEMU belonging to
+this workspace before restarting. **Hal stop** stops that instance when the
+debug session ends. Debug-console output goes to `build/debug.log`.
+
+The configuration uses hardware breakpoints because the bootloader copies the
+kernel into RAM after GDB connects; that copy would overwrite software
+breakpoints set before loading. Up to four hardware breakpoints can be active.
+
+For a manual GDB session, `bash build.sh debug` builds the image and starts
+headless QEMU paused on the same port. Use this instead of, not alongside, the
+VS Code launch configuration.
+
+### Packaging and publishing
+
+CMake defines two package channels: `stable` (the default) and `dev`.
+For example, to create a stable ZIP:
+
+```bash
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCHANNEL=stable
+cmake --build build
+(cd build && cpack)
+```
+
+For the current project version, this produces `build/hal-v0.1.0.zip` containing
+`hal-v0.1.0.img`. Use `-DCHANNEL=dev` to produce `hal-dev-v0.1.0.zip` containing
+`hal-dev-v0.1.0.img`. Packages contain the bootable image, not the host tools or
+kernel debugging symbols. The channel selects naming; it does not change the
+build type.
+
+The [Publish Hal workflow](.github/workflows/release.yml) is configured to run on
+pushes to `dev` and `main`. It installs the build dependencies on Ubuntu 24.04,
+runs the build and smoke test, packages the image, and publishes a GitHub release
+using the package name as its tag. `dev` releases are marked as prereleases.
+The workflow retains the newest ten development releases and four stable
+releases. Package and tag names use CMake's project version, so bump that
+version before publishing a new release on the same channel.
 
 ### Inspect the disk image
 
@@ -259,9 +397,10 @@ Hal does not yet have:
 - its own GDT, IDT, interrupt handlers or exception handlers;
 - its own page tables; the kernel still uses UEFI's mappings;
 - physical memory management; the memory map is passed to the kernel but not used;
-- on-screen text output;
+- a full terminal, Unicode text rendering or a GUI;
 - serial output; only QEMU's debug console is used;
 - keyboard input;
+- audio, speech output, voice input or touch input;
 - scheduling, processes or user mode;
 - write support for halfs inside the OS;
 - Secure Boot support; `BOOTX64.EFI` is unsigned.
