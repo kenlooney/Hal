@@ -1,0 +1,5 @@
+file(GLOB_RECURSE TEST_DISK_SOURCES src/*.cpp)
+add_executable(test-disk ${TEST_DISK_SOURCES})
+target_include_directories(test-disk PRIVATE include)
+target_link_libraries(test-disk PRIVATE host_common)
+add_dependencies(test-disk halfs_tool)
