@@ -9,3 +9,5 @@ mkfs.fat -F 32 esp.img
 mmd -i esp.img ::EFI ::EFI/BOOT
 mcopy -i esp.img BOOTX64.EFI ::EFI/BOOT/
 dd if=esp.img of=disk.img bs=1M seek=1 conv=notrunc status=none
+"$1" disk.img format kernel.elf
+

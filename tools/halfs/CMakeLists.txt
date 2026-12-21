@@ -1,0 +1,5 @@
+file(GLOB_RECURSE HALFS_SOURCES CONFIGURE_DEPENDS src/*.cpp) 
+add_executable(halfs_tool ${HALFS_SOURCES})
+set_target_properties(halfs_tool PROPERTIES OUTPUT_NAME halfs)
+target_include_directories(halfs_tool PRIVATE include)
+target_link_libraries(halfs_tool PRIVATE host_common runtime)

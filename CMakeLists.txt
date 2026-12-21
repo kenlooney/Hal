@@ -6,6 +6,7 @@ set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 enable_language(CXX)
+add_subdirectory(tools)
 add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:-std=c++20;-ffreestanding;-fno-exceptions;-fno-rtti;-fno-stack-protector;-mno-red-zone;-mgeneral-regs-only;-Wall;-g>")
 find_program(ELF ld.lld REQUIRED)
 set(CMAKE_ASM_NASM_OBJECT_FORMAT elf64)
@@ -20,9 +21,10 @@ add_subdirectory(targets/libs)
 add_subdirectory(targets/kernel)
 add_subdirectory(targets/boot)
 add_custom_command(OUTPUT disk.img BYPRODUCTS esp.img
-    COMMAND bash "${CMAKE_SOURCE_DIR}/tools/image.sh"
-    DEPENDS boot tools/image.sh VERBATIM)
+    COMMAND bash "${CMAKE_SOURCE_DIR}/tools/image.sh" "$<TARGET_FILE:halfs_tool>"
+    DEPENDS boot kernel halfs_tool tools/image.sh VERBATIM)
 add_custom_target(image ALL DEPENDS disk.img)
+
 
 
 
