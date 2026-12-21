@@ -25,6 +25,20 @@ add_custom_command(OUTPUT disk.img BYPRODUCTS esp.img
     DEPENDS boot kernel halfs_tool tools/image.sh VERBATIM)
 add_custom_target(image ALL DEPENDS disk.img)
 
+set(CHANNEL stable CACHE STRING "stable or dev")
+set(stem "hal-v${PROJECT_VERSION}")
+if(CHANNEL STREQUAL "dev")
+    set(stem "hal-dev-v${PROJECT_VERSION}")
+elseif(NOT CHANNEL STREQUAL "stable")
+    message(FATAL_ERROR "Unknown channel")
+endif()
+install(FILES "${CMAKE_BINARY_DIR}/disk.img" DESTINATION . RENAME "${stem}.img")
+set(CPACK_GENERATOR ZIP)
+set(CPACK_INCLUDE_TOPLEVEL_DIRECTORY OFF)
+set(CPACK_PACKAGE_FILE_NAME "${stem}")
+include(CPack)
+
+
 
 
 
