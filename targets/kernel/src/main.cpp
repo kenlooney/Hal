@@ -18,11 +18,14 @@
 #include <diagnostics/trace.hpp>
 #include <display/console.hpp>
 
-extern "C" void kernel(Boot* boot) {
+extern "C" void kernel(Boot *boot)
+{
     Trace trace;
     Console console(*boot);
-    Pair out(console,trace);
+    Pair out(console, trace);
     out.line("HAL X64");
     out.line("READY 1");
+    out.line("BEFORE INT3");
+    asm volatile("int3" ::: "memory");
+    out.line("AFTER INT3");
 }
-
