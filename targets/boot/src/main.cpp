@@ -13,16 +13,44 @@
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
  * GNU General Public License for more details.
  */
-struct Text {
-    void* reset;
-    unsigned long long (*print)(Text*, const char16_t*);
-};
-struct Table {
-    char prefix[64];
-    Text* output;
-};
-extern "C" unsigned long long efi_main(void*, Table* table) {
-    auto* console = table->output;
-    console->print(console, u"WELCOME! HAL IS ONLINE\r\n");
-    for (;;) asm volatile("pause");
+#include "kernel_image.hpp"
+
+static Status fail(Table *table, const char *reason)
+{
+    char16_t message[80]{};
+    unsigned i = 0;
+    while (reason[i] && i < 77)
+    {
+        message[i] = reason[i];
+        asm volatile("outb %0, $0xe9" ::"a"(reason[i]));
+        ++i;
+    }
+    asm volatile("outb %0, $0xe9" ::"a"('\n'));
+    message[i++] = '\r';
+    message[i] = '\n';
+    if (table->console)
+        table->console->print(table->console, message);
+    return 0x8000000000000001ULL;
+}
+
+extern "C" Status efi_main(void *image, Table *table)
+{
+    static Boot boot;
+    BootVolume volume(*table->services);
+    auto disk = volume.find(image);
+    if (!disk)
+        return fail(table, "NO OS PARTITION ON BOOT DISK");
+    Firmware firmware(table);
+    if (!firmware.prepare(boot))
+        return fail(table, "GRAPHICS OR RAM UNAVAILABLE");
+    Partition partition(*disk);
+    KernelImage kernel(*table->services, partition);
+    u64 entry = 0;
+    if (auto error = kernel.load(entry))
+        return fail(table, error);
+    if (!firmware.exit(image, boot))
+        return 0x8000000000000002ULL;
+    reinterpret_cast<void (*)(Boot *)>(entry)(&boot);
+    for (;;)
+        asm volatile("hlt");
 }
