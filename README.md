@@ -235,6 +235,21 @@ This boots `disk.img` as a USB storage device on an xHCI controller in QEMU with
   tools/run.sh -display none
   ```
 
+### Debug the kernel in VS Code
+
+Install the Microsoft C/C++ extension and GDB (`/usr/bin/gdb`). Set a breakpoint
+on an executable kernel source line, select **Hal | Debug kernel** in Run and
+Debug, and press F5.
+
+The **Hal start** task builds the image and starts headless QEMU, paused until
+GDB connects to `127.0.0.1:1234`. It stops any previous debug QEMU belonging to
+this workspace before restarting. **Hal stop** stops that instance when the
+debug session ends. Debug-console output goes to `build/debug.log`.
+
+The configuration uses hardware breakpoints because the bootloader copies the
+kernel into RAM after GDB connects; that copy would overwrite software
+breakpoints set before loading. Up to four hardware breakpoints can be active.
+
 ### Inspect the disk image
 
 ```bash
