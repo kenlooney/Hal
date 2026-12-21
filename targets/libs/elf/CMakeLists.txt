@@ -1,0 +1,6 @@
+file(GLOB_RECURSE ELF_SOURCES CONFIGURE_DEPENDS src/*.cpp)
+add_library(efi_elf OBJECT ${ELF_SOURCES})
+target_compile_options(efi_elf PRIVATE --target=x86_64-pc-windows-msvc)
+target_include_directories(efi_elf PUBLIC include)
+target_link_libraries(efi_elf PUBLIC runtime)
+target_include_directories(efi_elf PRIVATE ../libc/include)
