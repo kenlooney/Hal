@@ -371,8 +371,11 @@ The [Publish Hal workflow](.github/workflows/release.yml) is configured to run o
 pushes to `dev` and `main`. It installs the build dependencies on Ubuntu 24.04,
 runs the build and smoke test, packages the image, and publishes a GitHub release
 using the package name as its tag. `dev` releases are marked as prereleases.
-The workflow retains the newest ten development releases and four stable
-releases, including development releases with the older unnumbered tags.
+After each successful publish, the workflow retains the newest 15 development
+releases and 5 stable releases, for at most 20 published Hal releases in total.
+Cleanup checks both channels on every publish and includes development releases
+with the older unnumbered tags. Drafts and releases with unrelated tag names are
+left untouched.
 Development package and tag names include GitHub's workflow run number, so
 every `dev` push gets a unique name without bumping CMake's project version.
 The number increases across the workflow's runs, including runs on `main`;

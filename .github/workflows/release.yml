@@ -17,11 +17,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           channel=stable
-          limit=4
           build_number=
           if [[ $GITHUB_REF_NAME == dev ]]; then
             channel=dev
-            limit=10
             build_number=$GITHUB_RUN_NUMBER
             if (( GITHUB_RUN_ATTEMPT > 1 )); then
               build_number+=".attempt-$GITHUB_RUN_ATTEMPT"
@@ -35,9 +33,13 @@ jobs:
           flags=()
           if [[ $channel == dev ]]; then flags+=(--prerelease); fi
           gh release create "$tag" "${zip[0]}" --target "$GITHUB_SHA" --generate-notes "${flags[@]}"
-          gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --slurp |
-            jq -r --arg c "$channel" --argjson keep "$limit" '
-              add | map(select(.draft == false) |
-              select(.tag_name | test(if $c == "dev" then "^hal-dev-v[0-9]+\\.[0-9]+\\.[0-9]+(\\.build-[0-9]+(\\.attempt-[0-9]+)?)?$" else "^hal-v[0-9]+\\.[0-9]+\\.[0-9]+$" end))) |
-              sort_by(.published_at) | reverse | .[$keep:][] | .tag_name' |
-            while read -r tag; do gh release delete "$tag" --yes; done
+          for retention_channel in dev stable; do
+            limit=5
+            if [[ $retention_channel == dev ]]; then limit=15; fi
+            gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --slurp |
+              jq -r --arg c "$retention_channel" --argjson keep "$limit" '
+                add | map(select(.draft == false) |
+                select(.tag_name | test(if $c == "dev" then "^hal-dev-v[0-9]+\\.[0-9]+\\.[0-9]+(\\.build-[0-9]+(\\.attempt-[0-9]+)?)?$" else "^hal-v[0-9]+\\.[0-9]+\\.[0-9]+$" end))) |
+                sort_by(.published_at) | reverse | .[$keep:][] | .tag_name' |
+              while read -r tag; do gh release delete "$tag" --yes; done
+          done
