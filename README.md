@@ -359,9 +359,11 @@ cmake --build build
 (cd build && cpack)
 ```
 
-For the current project version, this produces `build/hal-v0.1.0.zip` containing
-`hal-v0.1.0.img`. Use `-DCHANNEL=dev` to produce `hal-dev-v0.1.0.zip` containing
-`hal-dev-v0.1.0.img`. Packages contain the bootable image, not the host tools or
+For the current project version, this produces `build/hal-v0.1.1.zip` containing
+`hal-v0.1.1.img`. Use `-DCHANNEL=dev -DBUILD_NUMBER=7` to produce
+`hal-dev-v0.1.1.build-7.zip` containing `hal-dev-v0.1.1.build-7.img`.
+Omitting the build number preserves the unnumbered development package name.
+Packages contain the bootable image, not the host tools or
 kernel debugging symbols. The channel selects naming; it does not change the
 build type.
 
@@ -370,8 +372,14 @@ pushes to `dev` and `main`. It installs the build dependencies on Ubuntu 24.04,
 runs the build and smoke test, packages the image, and publishes a GitHub release
 using the package name as its tag. `dev` releases are marked as prereleases.
 The workflow retains the newest ten development releases and four stable
-releases. Package and tag names use CMake's project version, so bump that
-version before publishing a new release on the same channel.
+releases, including development releases with the older unnumbered tags.
+Development package and tag names include GitHub's workflow run number, so
+every `dev` push gets a unique name without bumping CMake's project version.
+The number increases across the workflow's runs, including runs on `main`;
+it does not reset when the project version changes. Reruns append an attempt
+suffix, for example `hal-dev-v0.1.1.build-7.attempt-2`, to avoid reusing a tag.
+Stable tags remain version-only, so bump the project version before publishing
+another stable release.
 
 ### Inspect the disk image
 

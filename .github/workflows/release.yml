@@ -18,8 +18,16 @@ jobs:
         run: |
           channel=stable
           limit=4
-          if [[ $GITHUB_REF_NAME == dev ]]; then channel=dev; limit=10; fi
-          cmake -S . -B build -G Ninja -DCHANNEL="$channel"
+          build_number=
+          if [[ $GITHUB_REF_NAME == dev ]]; then
+            channel=dev
+            limit=10
+            build_number=$GITHUB_RUN_NUMBER
+            if (( GITHUB_RUN_ATTEMPT > 1 )); then
+              build_number+=".attempt-$GITHUB_RUN_ATTEMPT"
+            fi
+          fi
+          cmake -S . -B build -G Ninja -DCHANNEL="$channel" -DBUILD_NUMBER="$build_number"
           bash build.sh test
           (cd build && cpack)
           zip=(build/hal-*.zip)
@@ -30,6 +38,6 @@ jobs:
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --slurp |
             jq -r --arg c "$channel" --argjson keep "$limit" '
               add | map(select(.draft == false) |
-              select(.tag_name | test(if $c == "dev" then "^hal-dev-v[0-9]+\\.[0-9]+\\.[0-9]+$" else "^hal-v[0-9]+\\.[0-9]+\\.[0-9]+$" end))) |
+              select(.tag_name | test(if $c == "dev" then "^hal-dev-v[0-9]+\\.[0-9]+\\.[0-9]+(\\.build-[0-9]+(\\.attempt-[0-9]+)?)?$" else "^hal-v[0-9]+\\.[0-9]+\\.[0-9]+$" end))) |
               sort_by(.published_at) | reverse | .[$keep:][] | .tag_name' |
             while read -r tag; do gh release delete "$tag" --yes; done
