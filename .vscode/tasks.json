@@ -1,0 +1,31 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Hal start",
+      "type": "process",
+      "command": "bash",
+      "args": [
+        "tools/debug.sh",
+        "start"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Hal stop",
+      "type": "process",
+      "command": "bash",
+      "args": [
+        "tools/debug.sh",
+        "stop"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    }
+  ]
+}

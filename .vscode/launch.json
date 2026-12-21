@@ -1,0 +1,34 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Hal | Debug kernel",
+      "type": "cppdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/build/kernel.elf",
+      "cwd": "${workspaceFolder}",
+      "MIMode": "gdb",
+      "miDebuggerPath": "/usr/bin/gdb",
+      "miDebuggerServerAddress": "127.0.0.1:1234",
+      "launchCompleteCommand": "exec-continue",
+      "preLaunchTask": "Hal start",
+      "postDebugTask": "Hal stop",
+      "hardwareBreakpoints": {
+        "require": true,
+        "limit": 4
+      },
+      "setupCommands": [
+        {
+          "text": "set pagination off"
+        }
+      ]
+    },
+    {
+      "name": "Hal | Run window",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "bash build.sh",
+      "cwd": "${workspaceFolder}"
+    }
+  ]
+}
