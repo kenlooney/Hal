@@ -15,7 +15,10 @@
  */
 #pragma once
 #include <output/writer.hpp>
+#include <common/ports.hpp>
 class Trace final : public Writer {
+    Port8 data{0xe9};
 public:
     void put(char c) override;
 };
+
