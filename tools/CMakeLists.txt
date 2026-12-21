@@ -1,0 +1,5 @@
+add_library(host_common INTERFACE)
+target_include_directories(host_common INTERFACE include)
+target_compile_features(host_common INTERFACE cxx_std_20)
+target_compile_options(host_common INTERFACE -Wall -Wextra -Wpedantic)
+add_subdirectory(halfs)
