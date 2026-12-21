@@ -15,9 +15,11 @@ add_compile_options("$<$<COMPILE_LANGUAGE:ASM_NASM>:-g;-F;dwarf>")
 add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:--target=x86_64-none-elf;-fno-pic;-fno-threadsafe-statics>")
 set(CMAKE_CXX_LINK_EXECUTABLE "\"${ELF}\" <LINK_FLAGS> <OBJECTS> -o <TARGET> <LINK_LIBRARIES>")
 add_subdirectory(targets/libs)
+add_subdirectory(targets/kernel)
 add_custom_command(OUTPUT disk.img BYPRODUCTS esp.img
     COMMAND bash "${CMAKE_SOURCE_DIR}/tools/image.sh"
     DEPENDS boot tools/image.sh VERBATIM)
 add_custom_target(image ALL DEPENDS disk.img)
+
 
 
