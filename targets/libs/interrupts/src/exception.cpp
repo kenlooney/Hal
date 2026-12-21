@@ -15,7 +15,7 @@
  */
 #include <interrupts/exception.hpp>
 void ExceptionHandler::handle(Frame& f) {
-    if (f.vector==3) { log.line("BREAKPOINT");  }
+    if (f.vector==3) { log.line("BREAKPOINT"); return; }
     log.line("EXCEPTION");
     for (;;) asm volatile("cli; hlt");
 }

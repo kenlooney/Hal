@@ -19,17 +19,27 @@ When Hal boots, it:
 5. Gets the framebuffer, captures the UEFI memory map and exits boot services.
 6. Jumps to the kernel with a `Boot` information structure.
 
-The kernel now prints the following to both the framebuffer in the QEMU window
-and QEMU's debug console (port `0xE9`), then returns to the assembly halt loop:
+The kernel now loads its own GDT and IDT, enables timer and keyboard interrupts,
+and prints the following to both the framebuffer in the QEMU window and QEMU's
+debug console (port `0xE9`):
 
 ```text
 HAL X64
-READY 1
+BREAKPOINT
+TIMER OK
+READY 2
 ```
 
-This is the completed volume 1 milestone: a separately loaded kernel with basic
-on-screen text, debug output, automated boot tests and source-level debugging.
-There is not yet an interactive shell.
+`BREAKPOINT` confirms that the deliberate `int3` exception was handled and
+returned. `TIMER OK` is printed after the first timer tick, followed by the
+`READY 2` readiness marker. The kernel then waits for interrupts and prints
+`KEY` when a nonzero keyboard scan code is dequeued. Click inside the QEMU
+window and press A to try it.
+
+Volume 1 established separately loaded kernel boot, basic text output,
+automated tests and source-level debugging. The current volume 2 work adds
+exception handling and legacy timer/keyboard interrupt support. There is not
+yet an interactive shell.
 
 ## Repository layout
 
@@ -45,6 +55,13 @@ There is not yet an interactive shell.
 | [targets/libs/output/](targets/libs/output) | Shared character/line output interface and paired output |
 | [targets/libs/diagnostics/](targets/libs/diagnostics) | QEMU debug-console writer |
 | [targets/libs/display/](targets/libs/display) | Framebuffer text console |
+| [targets/libs/common/](targets/libs/common) | x86 I/O port access |
+| [targets/libs/cpu/](targets/libs/cpu) | GDT, IDT and segment-register reload |
+| [targets/libs/interrupts/](targets/libs/interrupts) | Interrupt entry stubs, saved frame and exception handler |
+| [targets/libs/pic/](targets/libs/pic) | Legacy programmable interrupt controller |
+| [targets/libs/timer/](targets/libs/timer) | PIT timer and tick counter |
+| [targets/libs/keyboard/](targets/libs/keyboard) | Legacy keyboard scan-code queue |
+| [targets/libs/routing/](targets/libs/routing) | IDT setup and exception/timer/keyboard dispatch |
 | [tools/halfs/](tools/halfs) | Host tool for creating and inspecting halfs volumes |
 | [tools/test-disk/](tools/test-disk) | Host integration tests for booting valid and damaged disk images |
 | [build.sh](build.sh) | Configure, build, run, smoke-test and debug helper |
@@ -144,6 +161,42 @@ The bootloader passes this structure from
 | `map` | UEFI memory map |
 | `bytes` | Size of the memory map in bytes |
 | `step` | Size of one memory map descriptor |
+
+## Exceptions and hardware interrupts
+
+The kernel installs a GDT with kernel code and data segments, then fills all
+256 IDT entries with the assembly stubs from
+[entry.asm](targets/libs/interrupts/src/entry.asm). The stubs save general-purpose
+registers, pass a `Frame` to C++ `dispatch`, restore registers and return with
+`iretq`.
+
+[InterruptManager](targets/libs/routing/src/manager.cpp) loads the IDT, remaps
+the legacy PIC and enables interrupts with `sti`. It routes:
+
+| Vector | Handler |
+| --- | --- |
+| 3 | `ExceptionHandler`: prints `BREAKPOINT` and returns |
+| 32 (IRQ0) | `PIT`: increments the timer tick counter |
+| 33 (IRQ1) | `Keyboard`: queues keyboard scan codes |
+| Other vectors | `ExceptionHandler`: prints `EXCEPTION`, disables interrupts and halts |
+
+The [PIC](targets/libs/pic/src/pic.cpp) maps master IRQs to vectors 32–39 and
+slave IRQs to 40–47, away from CPU exception vectors. Only timer and keyboard
+IRQs are unmasked. The manager acknowledges handled hardware IRQs with an
+end-of-interrupt command.
+
+The [PIT](targets/libs/timer/src/pit.cpp) uses channel 0 in square-wave mode with
+divisor 11932, giving approximately 100 ticks per second. The kernel waits for
+at least one tick before announcing `TIMER OK` and `READY 2`.
+
+The [keyboard driver](targets/libs/keyboard/src/keyboard.cpp) reads legacy
+controller ports `0x60` and `0x64`. It queues up to 31 scan-code bytes in a
+32-slot ring buffer, drops bytes at or above `0x80` and drops input when full.
+It does not translate scan codes into characters or implement a full keyboard
+protocol. `KEY` indicates dequeued input, not specifically the letter A.
+
+This is basic interrupt handling, not a complete exception recovery system.
+There is no APIC support or dedicated double-fault stack yet.
 
 ## Text and diagnostic output
 
@@ -303,8 +356,11 @@ bash build.sh test
 ```
 
 This builds the project, boots headless QEMU, and waits up to about 45 seconds
-for an exact `READY 1` line in `build/debug.log`. It reports failure if that
+for an exact `READY 2` line in `build/debug.log`. It reports failure if that
 marker never appears and stops its QEMU process when finished.
+The current startup reaches that marker after handling `int3` and observing a
+timer tick. The headless smoke test does not inject keyboard input; test `KEY`
+manually in the QEMU window.
 
 For the disk/boot integration tests:
 
@@ -359,9 +415,9 @@ cmake --build build
 (cd build && cpack)
 ```
 
-For the current project version, this produces `build/hal-v0.1.1.zip` containing
-`hal-v0.1.1.img`. Use `-DCHANNEL=dev -DBUILD_NUMBER=7` to produce
-`hal-dev-v0.1.1.build-7.zip` containing `hal-dev-v0.1.1.build-7.img`.
+For the current project version, this produces `build/hal-v0.5.0.zip` containing
+`hal-v0.5.0.img`. Use `-DCHANNEL=dev -DBUILD_NUMBER=7` to produce
+`hal-dev-v0.5.0.build-7.zip` containing `hal-dev-v0.5.0.build-7.img`.
 Omitting the build number preserves the unnumbered development package name.
 Packages contain the bootable image, not the host tools or
 kernel debugging symbols. The channel selects naming; it does not change the
@@ -380,7 +436,7 @@ Development package and tag names include GitHub's workflow run number, so
 every `dev` push gets a unique name without bumping CMake's project version.
 The number increases across the workflow's runs, including runs on `main`;
 it does not reset when the project version changes. Reruns append an attempt
-suffix, for example `hal-dev-v0.1.1.build-7.attempt-2`, to avoid reusing a tag.
+suffix, for example `hal-dev-v0.5.0.build-7.attempt-2`, to avoid reusing a tag.
 Stable tags remain version-only, so bump the project version before publishing
 another stable release.
 
@@ -401,16 +457,40 @@ cmp build/kernel.elf build/check/copy.elf && echo "kernel.elf round-trip OK"
 building `disk.img`. This is expected, because `disk.img` is a regular file
 rather than a disk used by the host.
 
+## Real-hardware testing
+
+Real USB boot has not been verified yet. Use the complete `disk.img` (or the
+extracted release `.img`), not just `BOOTX64.EFI` or `esp.img`: the bootloader
+needs both the EFI partition and the Hal partition on the same disk.
+
+Writing a raw image to a USB drive destroys its existing contents. Back up the
+drive and verify the target device before using an image-writing tool.
+
+Current hardware requirements and limitations include:
+
+- x86-64 UEFI boot; the EFI application is unsigned, so Secure Boot must be
+  disabled for this image.
+- Firmware-provided Block I/O with 512-byte blocks and an RGB/BGR GOP framebuffer.
+- Available memory at the fixed kernel/stack allocation address.
+- Legacy PIC/PIT support for the current interrupt and timer implementation.
+- A legacy PS/2-compatible keyboard interface for `KEY`. The kernel has no USB
+  keyboard driver; a USB keyboard working in firmware does not guarantee it
+  continues to work after `ExitBootServices`.
+
+Use the framebuffer to observe startup on hardware. Port `0xE9` is a QEMU debug
+facility, not a physical serial console. Passing QEMU tests does not establish
+real-hardware compatibility.
+
 ## Not implemented yet
 
 Hal does not yet have:
 
-- its own GDT, IDT, interrupt handlers or exception handlers;
+- APIC support, dedicated exception stacks or general exception recovery;
 - its own page tables; the kernel still uses UEFI's mappings;
 - physical memory management; the memory map is passed to the kernel but not used;
 - a full terminal, Unicode text rendering or a GUI;
 - serial output; only QEMU's debug console is used;
-- keyboard input;
+- keyboard character translation, USB keyboard drivers or general USB support;
 - audio, speech output, voice input or touch input;
 - scheduling, processes or user mode;
 - write support for halfs inside the OS;
