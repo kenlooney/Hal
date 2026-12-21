@@ -17,12 +17,29 @@
 #include <output/pair.hpp>
 #include <diagnostics/trace.hpp>
 #include <display/console.hpp>
+#include <cpu/gdt.hpp>
+#include <interrupts/exception.hpp>
+#include <timer/pit.hpp>
+#include <keyboard/keyboard.hpp>
+#include <routing/manager.hpp>
 
 extern "C" void kernel(Boot* boot) {
     Trace trace;
     Console console(*boot);
     Pair out(console,trace);
     out.line("HAL X64");
-    out.line("READY 1");
+    GDT gdt;
+    gdt.load();
+    ExceptionHandler faults(out);
+    PIT clock;
+    Keyboard keys;
+    InterruptManager interrupts(faults,clock,keys);
+    clock.start();
+    interrupts.start();
+    asm volatile("int3");
+    while (!clock.ticks()) asm volatile("hlt");
+    out.line("TIMER OK");
+    out.line("READY 2");
+    for (;;) { asm volatile("hlt"); if (keys.pop()) out.line("KEY"); }
 }
 

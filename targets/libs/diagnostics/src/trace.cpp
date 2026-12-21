@@ -14,6 +14,5 @@
  * GNU General Public License for more details.
  */
 #include <diagnostics/trace.hpp>
-void Trace::put(char c) {
-    asm volatile("outb %0, $0xe9" :: "a"(c));
-}
+void Trace::put(char c) { data.write(c); }
+
