@@ -1,0 +1,6 @@
+file(GLOB_RECURSE DISPLAY_SOURCES CONFIGURE_DEPENDS src/*.cpp src/*.asm)
+add_library(display STATIC ${DISPLAY_SOURCES})
+elf_target(display)
+target_include_directories(display PUBLIC include)
+target_link_libraries(display PUBLIC output)
+# target_sources(display PRIVATE ${DISPLAY_SOURCES})
