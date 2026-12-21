@@ -1,0 +1,31 @@
+cmake_minimum_required(VERSION 3.22)
+project(hal VERSION 0.1.0 LANGUAGES NONE)
+find_program(CMAKE_CXX_COMPILER clang++ REQUIRED)
+find_program(PE lld-link REQUIRED)
+set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+enable_language(CXX)
+add_subdirectory(tools)
+add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:-std=c++20;-ffreestanding;-fno-exceptions;-fno-rtti;-fno-stack-protector;-mno-red-zone;-mgeneral-regs-only;-Wall;-g>")
+find_program(ELF ld.lld REQUIRED)
+set(CMAKE_ASM_NASM_OBJECT_FORMAT elf64)
+enable_language(ASM_NASM)
+set(CMAKE_CXX_LINK_EXECUTABLE "\"${ELF}\" <LINK_FLAGS> <OBJECTS> -o <TARGET> <LINK_LIBRARIES>")
+function(elf_target name)
+    target_compile_options(${name} PRIVATE
+        "$<$<COMPILE_LANGUAGE:ASM_NASM>:-g;-F;dwarf>"
+        "$<$<COMPILE_LANGUAGE:CXX>:--target=x86_64-none-elf;-fno-pic;-fno-threadsafe-statics>")
+endfunction()
+add_subdirectory(targets/libs)
+add_subdirectory(targets/kernel)
+add_subdirectory(targets/boot)
+add_custom_command(OUTPUT disk.img BYPRODUCTS esp.img
+    COMMAND bash "${CMAKE_SOURCE_DIR}/tools/image.sh" "$<TARGET_FILE:halfs_tool>"
+    DEPENDS boot kernel halfs_tool tools/image.sh VERBATIM)
+add_custom_target(image ALL DEPENDS disk.img)
+
+
+
+
+
