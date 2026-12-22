@@ -13,7 +13,6 @@
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
  * GNU General Public License for more details.
  */
-
 #include <output/pair.hpp>
 #include <diagnostics/trace.hpp>
 #include <display/console.hpp>
@@ -22,6 +21,8 @@
 #include <timer/pit.hpp>
 #include <keyboard/keyboard.hpp>
 #include <routing/manager.hpp>
+#include <heap/pool.hpp>
+#include <paging/demand.hpp>
 
 extern "C" void kernel(Boot* boot) {
     Trace trace;
@@ -33,13 +34,24 @@ extern "C" void kernel(Boot* boot) {
     ExceptionHandler faults(out);
     PIT clock;
     Keyboard keys;
-    InterruptManager interrupts(faults,clock,keys);
+    MemoryManager frames(*boot);
+    AddressSpace space(frames);
+    if (!space.activate()) return;
+    Demand demand(faults,frames,space);
+    InterruptManager interrupts(demand,clock,keys);
     clock.start();
     interrupts.start();
     asm volatile("int3");
     while (!clock.ticks()) asm volatile("hlt");
     out.line("TIMER OK");
-    out.line("READY 2");
+    Heap heap(AddressSpace::base);
+    auto p=static_cast<volatile u64*>(heap.kmalloc(8));
+    if (!p) return;
+    *p=42;
+    if (*p!=42 || !heap.free(const_cast<u64*>(p))) return;
+    out.line("PAGE OK");
+    out.line("READY 3");
     for (;;) { asm volatile("hlt"); if (keys.pop()) out.line("KEY"); }
 }
+
 
