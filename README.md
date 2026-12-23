@@ -27,18 +27,19 @@ debug console (port `0xE9`):
 HAL X64
 BREAKPOINT
 TIMER OK
-READY 2
+PAGE OK
+THREAD OK
+READY 4
 ```
 
 `BREAKPOINT` confirms that the deliberate `int3` exception was handled and
-returned. `TIMER OK` is printed after the first timer tick, followed by the
-`READY 2` readiness marker. The kernel then waits for interrupts and prints
-`KEY` when a nonzero keyboard scan code is dequeued. Click inside the QEMU
-window and press A to try it.
+returned. `TIMER OK` confirms a timer tick, `PAGE OK` confirms a basic
+demand-paged heap check, and `THREAD OK` confirms that the worker thread ran
+and the kernel thread resumed. The kernel then prints `READY 4`, waits for
+interrupts, and prints `KEY` when a nonzero keyboard scan code is dequeued.
+Click inside the QEMU window and press A to try it.
 
-Volume 1 established separately loaded kernel boot, basic text output,
-automated tests and source-level debugging. The current volume 2 work adds
-exception handling and legacy timer/keyboard interrupt support. There is not
+Hal also has early memory management and timer-driven scheduling. There is not
 yet an interactive shell.
 
 ## Repository layout
@@ -62,6 +63,11 @@ yet an interactive shell.
 | [targets/libs/timer/](targets/libs/timer) | PIT timer and tick counter |
 | [targets/libs/keyboard/](targets/libs/keyboard) | Legacy keyboard scan-code queue |
 | [targets/libs/routing/](targets/libs/routing) | IDT setup and exception/timer/keyboard dispatch |
+| [targets/libs/physical/](targets/libs/physical) | Physical frame allocation from the UEFI memory map |
+| [targets/libs/paging/](targets/libs/paging) | Address space and demand-page handling |
+| [targets/libs/heap/](targets/libs/heap) | Basic fixed-size heap |
+| [targets/libs/scheduling/](targets/libs/scheduling) | Round-robin scheduling policy |
+| [targets/libs/threads/](targets/libs/threads) | Timer-driven thread context switching |
 | [tools/halfs/](tools/halfs) | Host tool for creating and inspecting halfs volumes |
 | [tools/test-disk/](tools/test-disk) | Host integration tests for booting valid and damaged disk images |
 | [build.sh](build.sh) | Configure, build, run, smoke-test and debug helper |
@@ -176,9 +182,10 @@ the legacy PIC and enables interrupts with `sti`. It routes:
 | Vector | Handler |
 | --- | --- |
 | 3 | `ExceptionHandler`: prints `BREAKPOINT` and returns |
-| 32 (IRQ0) | `PIT`: increments the timer tick counter |
+| 14 | `Demand`: maps the heap page on an eligible page fault |
+| 32 (IRQ0) | `Scheduler`: advances the PIT tick counter and selects a thread |
 | 33 (IRQ1) | `Keyboard`: queues keyboard scan codes |
-| Other vectors | `ExceptionHandler`: prints `EXCEPTION`, disables interrupts and halts |
+| Other or unhandled exceptions | `ExceptionHandler`: prints `EXCEPTION`, disables interrupts and halts |
 
 The [PIC](targets/libs/pic/src/pic.cpp) maps master IRQs to vectors 32–39 and
 slave IRQs to 40–47, away from CPU exception vectors. Only timer and keyboard
@@ -187,7 +194,7 @@ end-of-interrupt command.
 
 The [PIT](targets/libs/timer/src/pit.cpp) uses channel 0 in square-wave mode with
 divisor 11932, giving approximately 100 ticks per second. The kernel waits for
-at least one tick before announcing `TIMER OK` and `READY 2`.
+at least one tick before announcing `TIMER OK`.
 
 The [keyboard driver](targets/libs/keyboard/src/keyboard.cpp) reads legacy
 controller ports `0x60` and `0x64`. It queues up to 31 scan-code bytes in a
@@ -197,6 +204,18 @@ protocol. `KEY` indicates dequeued input, not specifically the letter A.
 
 This is basic interrupt handling, not a complete exception recovery system.
 There is no APIC support or dedicated double-fault stack yet.
+
+## Threads
+
+The [scheduler](targets/libs/threads/src/scheduler.cpp) uses timer interrupts
+and a [round-robin policy](targets/libs/scheduling/src/round.cpp) to switch
+between the kernel's main thread and one worker with its own stack. The
+[interrupt entry code](targets/libs/interrupts/src/entry.asm) saves and restores
+their register state. The worker sets a flag, and the main thread prints
+`THREAD OK` once it observes that flag.
+
+This is an early, fixed two-thread demonstration, not yet a general-purpose
+thread creation or process system.
 
 ## Text and diagnostic output
 
@@ -356,11 +375,12 @@ bash build.sh test
 ```
 
 This builds the project, boots headless QEMU, and waits up to about 45 seconds
-for an exact `READY 2` line in `build/debug.log`. It reports failure if that
+for an exact `READY 4` line in `build/debug.log`. It reports failure if that
 marker never appears and stops its QEMU process when finished.
-The current startup reaches that marker after handling `int3` and observing a
-timer tick. The headless smoke test does not inject keyboard input; test `KEY`
-manually in the QEMU window.
+The current startup reaches that marker after handling `int3`, observing a
+timer tick, checking the heap page, and observing the worker thread. The
+headless smoke test does not inject keyboard input; test `KEY` manually in the
+QEMU window.
 
 For the disk/boot integration tests:
 
@@ -486,13 +506,12 @@ real-hardware compatibility.
 Hal does not yet have:
 
 - APIC support, dedicated exception stacks or general exception recovery;
-- its own page tables; the kernel still uses UEFI's mappings;
-- physical memory management; the memory map is passed to the kernel but not used;
+- general-purpose virtual and physical memory management;
 - a full terminal, Unicode text rendering or a GUI;
 - serial output; only QEMU's debug console is used;
 - keyboard character translation, USB keyboard drivers or general USB support;
 - audio, speech output, voice input or touch input;
-- scheduling, processes or user mode;
+- general-purpose thread creation, processes or user mode;
 - write support for halfs inside the OS;
 - Secure Boot support; `BOOTX64.EFI` is unsigned.
 

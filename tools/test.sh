@@ -4,7 +4,7 @@ bash tools/run.sh -display none >build/debug.log &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
 for i in {1..450}; do
-    if grep -qx "READY 2" build/debug.log; then
+    if grep -qx "READY 4" build/debug.log; then
         cat build/debug.log
         exit 0
     fi
@@ -12,4 +12,5 @@ for i in {1..450}; do
 done
 cat build/debug.log
 exit 1
+
 

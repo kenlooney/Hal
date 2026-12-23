@@ -1,0 +1,5 @@
+file(GLOB_RECURSE storage_sources src/*.cpp)
+add_library(storage STATIC ${storage_sources})
+elf_target(storage)
+target_include_directories(storage PUBLIC include)
+target_link_libraries(storage PUBLIC block halfs PRIVATE libc)
