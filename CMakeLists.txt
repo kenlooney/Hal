@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(hal VERSION 0.8.0 LANGUAGES NONE)
+project(hal VERSION 0.9.0 LANGUAGES NONE)
 find_program(CMAKE_CXX_COMPILER clang++ REQUIRED)
 find_program(PE lld-link REQUIRED)
 set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
