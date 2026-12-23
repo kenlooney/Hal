@@ -17,12 +17,17 @@
 #include <cpu/pointer.hpp>
 class GDT
 {
-    u64 slots[3]{
-        0, 
-        0x00af9a000000ffff, 
-        0x00cf92000000ffff
+    u64 slots[7]{
+        0, // Null descriptor
+        0x00af9a000000ffff, // Code segment
+        0x00cf92000000ffff, // Data segment
+        0x00cff2000000ffff, // Stack segment
+        0x00affa000000ffff, // TLS segment
+        0, // TSS low
+        0  // TSS high
     };
 
 public:
+    u64 *entries() { return slots; }
     void load();
 };

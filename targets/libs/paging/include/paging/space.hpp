@@ -13,15 +13,17 @@
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
  * GNU General Public License for more details.
  */
-
 #pragma once
 #include <physical/frames.hpp>
-class AddressSpace {
-    Frames& frames;
-    u64* leaves=nullptr;
+class AddressSpace
+{
+    Frames &frames;
+    u64 *leaves = nullptr;
+
 public:
-    static constexpr u64 base=0xffff800000000000ULL;
-    explicit AddressSpace(Frames& f):frames(f){}
+    static constexpr u64 base = 0xffff800000000000ULL;
+    explicit AddressSpace(Frames &f) : frames(f) {}
+    bool user(u64 code, u64 stack);
     bool activate();
-    bool map(unsigned page,u64 frame,u64 flags);
+    bool map(unsigned page, u64 frame, u64 flags);
 };

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(hal VERSION 0.10.0 LANGUAGES NONE)
+project(hal VERSION 0.12.0 LANGUAGES NONE)
 find_program(CMAKE_CXX_COMPILER clang++ REQUIRED)
 find_program(PE lld-link REQUIRED)
 set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
@@ -17,6 +17,7 @@ function(elf_target name)
         "$<$<COMPILE_LANGUAGE:ASM_NASM>:-g;-F;dwarf>"
         "$<$<COMPILE_LANGUAGE:CXX>:--target=x86_64-none-elf;-fno-pic;-fno-threadsafe-statics>")
 endfunction()
+add_subdirectory(targets/apps)
 add_subdirectory(targets/libs)
 add_subdirectory(targets/kernel)
 add_subdirectory(targets/boot)
@@ -44,6 +45,7 @@ set(CPACK_GENERATOR ZIP)
 set(CPACK_INCLUDE_TOPLEVEL_DIRECTORY OFF)
 set(CPACK_PACKAGE_FILE_NAME "${stem}")
 include(CPack)
+
 
 
 
