@@ -29,18 +29,22 @@ BREAKPOINT
 TIMER OK
 PAGE OK
 THREAD OK
-READY 4
+FILE OK
+READY 5
 ```
 
 `BREAKPOINT` confirms that the deliberate `int3` exception was handled and
 returned. `TIMER OK` confirms a timer tick, `PAGE OK` confirms a basic
 demand-paged heap check, and `THREAD OK` confirms that the worker thread ran
-and the kernel thread resumed. The kernel then prints `READY 4`, waits for
+and the kernel thread resumed. `FILE OK` confirms a write and read through a
+small in-memory filesystem. The kernel then prints `READY 5`, waits for
 interrupts, and prints `KEY` when a nonzero keyboard scan code is dequeued.
 Click inside the QEMU window and press A to try it.
 
-Hal also has early memory management and timer-driven scheduling. There is not
-yet an interactive shell.
+When a compatible ATA disk containing the Hal partition is available, the
+kernel also reads `welcome.txt` from it and prints `OS DISK OK` before
+`FILE OK`. This disk check is skipped if the partition is not found.
+There is not yet an interactive shell.
 
 ## Repository layout
 
@@ -51,7 +55,7 @@ yet an interactive shell.
 | [targets/libs/runtime/](targets/libs/runtime) | Shared types, `Boot`, `Guid`, GPT structures and UEFI protocol GUIDs |
 | [targets/libs/libc/](targets/libs/libc) | Minimal freestanding C library |
 | [targets/libs/elf/](targets/libs/elf) | ELF64 loader used by the bootloader |
-| [targets/libs/halfs/](targets/libs/halfs) | Read-only halfs driver used by the bootloader |
+| [targets/libs/halfs/](targets/libs/halfs) | Read-only halfs driver used by the bootloader and kernel |
 | [targets/libs/abi/](targets/libs/abi) | Minimal kernel C++ ABI support for pure virtual calls |
 | [targets/libs/output/](targets/libs/output) | Shared character/line output interface and paired output |
 | [targets/libs/diagnostics/](targets/libs/diagnostics) | QEMU debug-console writer |
@@ -68,6 +72,11 @@ yet an interactive shell.
 | [targets/libs/heap/](targets/libs/heap) | Basic fixed-size heap |
 | [targets/libs/scheduling/](targets/libs/scheduling) | Round-robin scheduling policy |
 | [targets/libs/threads/](targets/libs/threads) | Timer-driven thread context switching |
+| [targets/libs/block/](targets/libs/block) | Block device interface |
+| [targets/libs/ata/](targets/libs/ata) | Legacy ATA sector reader |
+| [targets/libs/storage/](targets/libs/storage) | Hal partition lookup |
+| [targets/libs/ramdisk/](targets/libs/ramdisk) | In-memory block device |
+| [targets/libs/filesystem/](targets/libs/filesystem) | Basic in-memory file interface |
 | [tools/halfs/](tools/halfs) | Host tool for creating and inspecting halfs volumes |
 | [tools/test-disk/](tools/test-disk) | Host integration tests for booting valid and damaged disk images |
 | [build.sh](build.sh) | Configure, build, run, smoke-test and debug helper |
@@ -85,7 +94,7 @@ The build creates `build/disk.img`, a 96 MiB GPT disk:
 | Partition | Type | Location | Contents |
 | --- | --- | --- | --- |
 | 1 `EFI` | EFI System (`EF00`) | LBA 2048, 64 MiB | FAT32 with `/EFI/BOOT/BOOTX64.EFI` |
-| 2 `HAL` | `5407C040-3ADE-4588-903B-24374AE5F16D` | Rest of the disk, about 31 MiB | halfs volume containing `kernel.elf` |
+| 2 `HAL` | `5407C040-3ADE-4588-903B-24374AE5F16D` | Rest of the disk, about 31 MiB | halfs volume containing `kernel.elf` and `welcome.txt` |
 
 The ESP is first built separately as `build/esp.img`, then copied into the disk
 image.
@@ -275,8 +284,11 @@ Each directory entry contains:
 Filenames cannot contain `/`; halfs has only a root directory. File extents must
 be in order and must not overlap.
 
-The [bootloader driver](targets/libs/halfs/src/volume.cpp) is read-only. The
+The [halfs driver](targets/libs/halfs/src/volume.cpp) is read-only. The
 [host tool](tools/halfs/src/image.cpp) can create and modify volumes.
+Separately, the kernel's basic [VFS](targets/libs/filesystem/src/vfs.cpp)
+stores the `FILE OK` test in a RAM disk; it does not write to halfs and its
+contents do not persist.
 
 ### halfs host tool
 
@@ -366,6 +378,17 @@ storage device on an xHCI controller in QEMU with 256 MiB RAM.
   bash tools/run.sh -display none
   ```
 
+To also exercise the kernel's ATA disk read, attach the same image as an IDE
+disk while keeping the default USB boot device:
+
+```bash
+bash build.sh build
+bash tools/run.sh -drive file=disk.img,format=raw,if=ide,index=0,snapshot=on
+```
+
+This should additionally print `OS DISK OK`. The ATA disk is a separate
+attachment of the image, not the USB device used to boot.
+
 ### Automated tests
 
 Run commands from the repository root.
@@ -375,12 +398,13 @@ bash build.sh test
 ```
 
 This builds the project, boots headless QEMU, and waits up to about 45 seconds
-for an exact `READY 4` line in `build/debug.log`. It reports failure if that
+for an exact `READY 5` line in `build/debug.log`. It reports failure if that
 marker never appears and stops its QEMU process when finished.
 The current startup reaches that marker after handling `int3`, observing a
-timer tick, checking the heap page, and observing the worker thread. The
-headless smoke test does not inject keyboard input; test `KEY` manually in the
-QEMU window.
+timer tick, checking the heap page, observing the worker thread, and checking
+the RAM-disk file. The default smoke test does not attach an IDE disk or verify
+`OS DISK OK`, and it does not inject keyboard input; test `KEY` manually in
+the QEMU window.
 
 For the disk/boot integration tests:
 
@@ -496,6 +520,10 @@ Current hardware requirements and limitations include:
 - A legacy PS/2-compatible keyboard interface for `KEY`. The kernel has no USB
   keyboard driver; a USB keyboard working in firmware does not guarantee it
   continues to work after `ExitBootServices`.
+
+The kernel's ATA reader probes the primary legacy ATA drive, not the USB boot
+device. `OS DISK OK` is therefore not expected from USB boot alone; reaching
+`READY 5` does not confirm that the kernel can read the USB drive.
 
 Use the framebuffer to observe startup on hardware. Port `0xE9` is a QEMU debug
 facility, not a physical serial console. Passing QEMU tests does not establish
