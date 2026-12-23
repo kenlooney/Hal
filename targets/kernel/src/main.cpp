@@ -25,6 +25,14 @@
 #include <paging/demand.hpp>
 #include <threads/scheduler.hpp>
 #include <worker.hpp>
+#include <filesystem/vfs.hpp>
+#include <ata/reader.hpp>
+#include <storage/partition.hpp>
+#include <halfs/volume.hpp>
+#include <ramdisk/disk.hpp>
+#include <privilege/tss.hpp>
+#include <program/loader.hpp>
+#include <program/service.hpp>
 
 extern "C" void kernel(Boot* boot) {
     Trace trace;
@@ -42,7 +50,10 @@ extern "C" void kernel(Boot* boot) {
     Demand demand(faults,frames,space);
     RoundRobin policy;
     Scheduler scheduler(policy,clock,worker);
-    InterruptManager interrupts(demand,scheduler,keys);
+    TSS tss;
+    tss.attach(gdt.entries());
+    Services service(demand,out);
+    InterruptManager interrupts(service,scheduler,keys);
     clock.start();
     interrupts.start();
     asm volatile("int3");
@@ -56,9 +67,32 @@ extern "C" void kernel(Boot* boot) {
     out.line("PAGE OK");
     while (!observed()) asm volatile("hlt");
     out.line("THREAD OK");
-    out.line("READY 4");
+    ATA ata;
+    DiskPartition disk(ata);
+    if (disk.locate()) {
+        halfs::Volume system(disk);
+        if (!system.mount()) return;
+        auto welcome=system.find("welcome.txt");
+        char message[64]{};
+        if (!welcome || !system.read(*welcome,message,sizeof message-1)) return;
+        out.line(message);
+    }
+    DiskManager ram;
+    VFS fs;
+    fs.mount(ram);
+    auto note=fs.open(1);
+    char text[32];
+    if (!fs.write(note,"FILE OK") || !fs.read(note,text,sizeof text)) return;
+    fs.close(note);
+    out.line(text);
+    ProgramLoader loader;
+    if (!loader.load(frames,space,app,u64(appEnd)-u64(app))) return;
+    enter();
+    out.line("SER OK");
+    out.line("READY 6");
     for (;;) { asm volatile("hlt"); if (keys.pop()) out.line("KEY"); }
 }
+
 
 
 
