@@ -1,0 +1,10 @@
+file(GLOB_RECURSE PROGRAM_SOURCES CONFIGURE_DEPENDS "src/*.asm" "src/*.cpp")
+add_library(program STATIC ${PROGRAM_SOURCES})
+elf_target(program)
+target_include_directories(program PUBLIC include)
+target_link_libraries(program PUBLIC paging libc)
+# target_sources(program PRIVATE src/loader.cpp)
+# target_sources(program PRIVATE src/enter.asm)
+add_dependencies(program hello)
+# set_property(SOURCE src/enter.asm PROPERTY OBJECT_DEPENDS "${CMAKE_BINARY_DIR}/hello.elf")
+

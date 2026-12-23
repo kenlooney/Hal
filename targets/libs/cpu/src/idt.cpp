@@ -14,10 +14,12 @@
  * GNU General Public License for more details.
  */
 #include <cpu/idt.hpp>
-void IDT::install(u8 v,u64 a) {
-    gates[v]={u16(a),8,0,0x8e,u16(a>>16),u32(a>>32),0};
+void IDT::install(u8 v, u64 a)
+{
+    gates[v] = {u16(a), 8, 0, u8(v == 128 ? 0xee : 0x8e), u16(a >> 16), u32(a >> 32), 0};
 }
-void IDT::load() {
-    TablePointer p{sizeof gates-1,u64(gates)};
-    asm volatile("lidt %0" :: "m"(p) : "memory");
+void IDT::load()
+{
+    TablePointer p{sizeof gates - 1, u64(gates)};
+    asm volatile("lidt %0" ::"m"(p) : "memory");
 }

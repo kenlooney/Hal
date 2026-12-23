@@ -20,4 +20,7 @@ threads
 ata 
 filesystem 
 ramdisk
-storage)
+storage
+privilege
+program
+)
