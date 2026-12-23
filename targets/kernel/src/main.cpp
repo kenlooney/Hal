@@ -25,6 +25,10 @@
 #include <paging/demand.hpp>
 #include <threads/scheduler.hpp>
 #include <worker.hpp>
+#include <filesystem/vfs.hpp>
+#include <ata/reader.hpp>
+#include <storage/partition.hpp>
+#include <ramdisk/disk.hpp>
 
 extern "C" void kernel(Boot* boot) {
     Trace trace;
@@ -56,7 +60,25 @@ extern "C" void kernel(Boot* boot) {
     out.line("PAGE OK");
     while (!observed()) asm volatile("hlt");
     out.line("THREAD OK");
-    out.line("READY 4");
+    ATA ata;
+    DiskPartition disk(ata);
+    if (disk.locate()) {
+        halfs::Volume system(disk);
+        if (!system.mount()) return;
+        auto welcome=system.find("welcome.txt");
+        char message[64]{};
+        if (!welcome || !system.read(*welcome,message,sizeof message-1)) return;
+        out.line(message);
+    }
+    DiskManager ram;
+    VFS fs;
+    fs.mount(ram);
+    auto note=fs.open(1);
+    char text[32];
+    if (!fs.write(note,"FILE OK") || !fs.read(note,text,sizeof text)) return;
+    fs.close(note);
+    out.line(text);
+    out.line("READY 5");
     for (;;) { asm volatile("hlt"); if (keys.pop()) out.line("KEY"); }
 }
 
