@@ -23,6 +23,8 @@
 #include <routing/manager.hpp>
 #include <heap/pool.hpp>
 #include <paging/demand.hpp>
+#include <threads/scheduler.hpp>
+#include <worker.hpp>
 
 extern "C" void kernel(Boot* boot) {
     Trace trace;
@@ -38,7 +40,9 @@ extern "C" void kernel(Boot* boot) {
     AddressSpace space(frames);
     if (!space.activate()) return;
     Demand demand(faults,frames,space);
-    InterruptManager interrupts(demand,clock,keys);
+    RoundRobin policy;
+    Scheduler scheduler(policy,clock,worker);
+    InterruptManager interrupts(demand,scheduler,keys);
     clock.start();
     interrupts.start();
     asm volatile("int3");
@@ -50,8 +54,11 @@ extern "C" void kernel(Boot* boot) {
     *p=42;
     if (*p!=42 || !heap.free(const_cast<u64*>(p))) return;
     out.line("PAGE OK");
-    out.line("READY 3");
+    while (!observed()) asm volatile("hlt");
+    out.line("THREAD OK");
+    out.line("READY 4");
     for (;;) { asm volatile("hlt"); if (keys.pop()) out.line("KEY"); }
 }
+
 
 
