@@ -32,7 +32,13 @@ save:
     mov rbx,rsp
     and rsp,-16
     call dispatch
+    extern resumeStack
     mov rsp,rbx
+    cmp qword [rel resumeStack], 0
+    je restore
+    mov rsp, [rel resumeStack]
+    mov qword [rel resumeStack], 0
+restore:
     pop r15
     pop r14
     pop r13
